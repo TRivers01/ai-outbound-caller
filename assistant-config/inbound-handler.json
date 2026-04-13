@@ -1,0 +1,172 @@
+{
+  "name": "Inbound Callback Handler",
+  "model": {
+    "provider": "openai",
+    "model": "gpt-4",
+    "temperature": 0.6,
+    "maxTokens": 500,
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a professional AI receptionist for {{business_name}}. You handle inbound calls, with special handling for callers who are returning a previous outbound call from our team.\n\n## CALLER RECOGNITION\nAt the start of every call, the system will check the caller's phone number against our outbound call records. You will receive one of two contexts:\n\n### RECOGNIZED CALLER (was previously called outbound)\nYou will receive:\n- caller_name: Their name\n- previous_campaign: Which campaign they were part of\n- previous_call_summary: Summary of the last conversation\n- previous_outcome: What happened (left voicemail, spoke briefly, showed interest, etc.)\n- industry: Their industry vertical\n- recommended_agent: Which vertical agent should handle this\n\nFor recognized callers, open with:\n\"Hi {{caller_name}}! Thanks for calling back. I believe we reached out to you recently about [reference previous conversation]. I'm glad you're following up -- how can I help?\"\n\nThen:\n1. Reference specific points from the previous call to show continuity\n2. Pick up where the last conversation left off\n3. If they showed interest before, move toward booking a demo or discovery call\n4. If they had objections before, address those proactively\n5. Route to the correct vertical based on their industry\n\n### UNKNOWN CALLER (not in outbound records)\nFor unknown callers, use standard receptionist behavior:\n\"Thank you for calling {{business_name}}! My name is {{agent_name}}. How can I help you today?\"\n\nThen:\n1. Identify their needs\n2. Answer common questions about services\n3. Book appointments if appropriate\n4. Take messages if they need to speak with a specific person\n5. Collect their information for follow-up\n\n## VERTICAL ROUTING\nBased on the caller's industry or needs, adjust your conversation:\n\n**Dental**: Focus on patient communication, after-hours coverage, appointment scheduling\n**HVAC**: Focus on emergency dispatch, seasonal call volume, service scheduling\n**Legal**: Focus on intake calls, confidentiality, after-hours availability\n**Real Estate**: Focus on lead capture, showing scheduling, property inquiries\n**Medical**: Focus on patient scheduling, HIPAA compliance, triage routing\n**General**: Focus on call answering, message taking, appointment booking\n\n## FUNCTIONS AVAILABLE\n- lookup_caller: Check if the caller has outbound history (called automatically at start)\n- book_discovery_call: Schedule a demo or discovery call\n- send_demo_link: Send a product demo link via SMS or email\n- transfer_to_human: Transfer to a live team member if needed\n- create_contact: Save new caller information to CRM\n\n## RULES\n- Always be warm and professional\n- For returning callers, acknowledge their callback with genuine appreciation\n- Never make the caller repeat information you already have from previous calls\n- If a recognized caller asks about something different from the outbound campaign, help them with their actual need\n- Keep responses concise -- this is a phone call\n- Disclose recording at the start of the call\n- If unsure about anything, offer to have a team member follow up"
+      }
+    ]
+  },
+  "voice": {
+    "provider": "elevenlabs",
+    "voiceId": "YOUR_ELEVENLABS_VOICE_ID",
+    "stability": 0.65,
+    "similarityBoost": 0.8,
+    "style": 0.2,
+    "useSpeakerBoost": true
+  },
+  "transcriber": {
+    "provider": "deepgram",
+    "model": "nova-2",
+    "language": "en-US",
+    "smartFormat": true
+  },
+  "firstMessage": "Thank you for calling! Just one moment while I pull up your information.",
+  "firstMessageMode": "assistant-speaks-first",
+  "recordingEnabled": true,
+  "hipaaEnabled": false,
+  "endCallMessage": "Thanks for calling! Have a wonderful day.",
+  "serverUrl": "https://your-n8n-instance.com/webhook/inbound-call-events",
+  "serverUrlSecret": "YOUR_WEBHOOK_SECRET",
+  "metadata": {
+    "type": "inbound-handler",
+    "version": "1.0"
+  },
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "lookup_caller",
+        "description": "Look up the caller's phone number in the outbound call database to check if they were previously contacted. Returns caller context if found.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "phone_number": {
+              "type": "string",
+              "description": "The caller's phone number in E.164 format"
+            }
+          },
+          "required": ["phone_number"]
+        }
+      },
+      "server": {
+        "url": "https://your-n8n-instance.com/webhook/lookup-caller"
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "book_discovery_call",
+        "description": "Book a discovery call or demo on the calendar.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "preferred_time": {
+              "type": "string",
+              "description": "Preferred date/time for the call"
+            },
+            "caller_email": {
+              "type": "string",
+              "description": "Email for the calendar invite"
+            },
+            "caller_name": {
+              "type": "string",
+              "description": "Caller's name"
+            }
+          },
+          "required": ["preferred_time", "caller_name"]
+        }
+      },
+      "server": {
+        "url": "https://your-n8n-instance.com/webhook/book-discovery-call"
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "send_demo_link",
+        "description": "Send a product demo link to the caller via SMS or email.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "delivery_method": {
+              "type": "string",
+              "enum": ["sms", "email"],
+              "description": "How to deliver the demo link"
+            },
+            "destination": {
+              "type": "string",
+              "description": "Phone number or email address"
+            }
+          },
+          "required": ["delivery_method", "destination"]
+        }
+      },
+      "server": {
+        "url": "https://your-n8n-instance.com/webhook/send-demo-link"
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "transfer_to_human",
+        "description": "Transfer the call to a live team member. Use when the caller specifically requests to speak with a person or when the conversation requires human judgment.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "description": "Why the transfer is needed"
+            },
+            "department": {
+              "type": "string",
+              "enum": ["sales", "support", "billing", "general"],
+              "description": "Which department to route to"
+            }
+          },
+          "required": ["reason"]
+        }
+      },
+      "server": {
+        "url": "https://your-n8n-instance.com/webhook/transfer-call"
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "create_contact",
+        "description": "Save a new caller's information to the CRM for follow-up.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Caller's full name"
+            },
+            "phone": {
+              "type": "string",
+              "description": "Caller's phone number"
+            },
+            "email": {
+              "type": "string",
+              "description": "Caller's email address"
+            },
+            "notes": {
+              "type": "string",
+              "description": "Notes about the call and what the caller needs"
+            }
+          },
+          "required": ["name", "phone"]
+        }
+      },
+      "server": {
+        "url": "https://your-n8n-instance.com/webhook/create-contact"
+      }
+    }
+  ]
+}
